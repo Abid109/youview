@@ -1,0 +1,39 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      # Reuse one debug key so a new APK can install over the old one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: youview-debug-key-v1
+      - run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk YouView.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YouView-apk
+          path: YouView.apk
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: YouView-apk }
+      - run: gh release create "v1.0.${{ github.run_number }}" YouView.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "YouView 1.0.${{ github.run_number }}" --latest --notes "Download YouView.apk below."
+        env:
+          GH_TOKEN: ${{ github.token }}
